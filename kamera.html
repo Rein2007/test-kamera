@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kamera AI Gerakan Tangan + Suara</title>
+<style>
+body{
+  margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+  font-family:'Segoe UI',sans-serif;
+  background:linear-gradient(135deg,#ffecd2,#fcb69f)
+}
+.card{
+  background:#fff;max-width:900px;width:100%;padding:24px;border-radius:24px;
+  box-shadow:0 25px 50px rgba(0,0,0,.25)
+}
+h1{text-align:center;color:#ff7a18}
+p{text-align:center;color:#555}
+video,canvas{width:100%;border-radius:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+button{width:100%;padding:14px;border:none;border-radius:18px;
+  background:linear-gradient(135deg,#ff7a18,#ffb347);
+  color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+.status{text-align:center;margin-top:10px;font-weight:600}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>🤖 Kamera AI Gerakan Tangan</h1>
+<p>Kenali banyak gerakan + suara otomatis</p>
+<div class="grid">
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+</div>
+<button id="start">🎥 Aktifkan Kamera</button>
+<div class="status" id="status">Status: belum aktif</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.min.js"></script>
+<script>
+const video=document.getElementById('video');
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+const btn=document.getElementById('start');
+let lastSpeak='';
+
+function speak(teks){
+  if(teks===lastSpeak) return;
+  lastSpeak=teks;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(teks);
+  u.lang='id-ID';
+  speechSynthesis.speak(u);
+}
+
+function jarak(a,b){
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:0.7,minTrackingConfidence:0.7});
+
+hands.onResults(res=>{
+  canvas.width=video.videoWidth;
+  canvas.height=video.videoHeight;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(!res.multiHandLandmarks) return;
+
+  res.multiHandLandmarks.forEach(lm=>{
+    drawConnectors(ctx,lm,HAND_CONNECTIONS,{color:'#ff7a18',lineWidth:4});
+    drawLandmarks(ctx,lm,{color:'#ffb347',lineWidth:2});
+
+    const ibu=lm[4], telunjuk=lm[8], tengah=lm[12], manis=lm[16], kelingking=lm[20];
+
+    // LOVE
+    if(jarak(ibu,telunjuk)<0.05 && jarak(tengah,manis)<0.07){
+      statusEl.textContent='Terdeteksi: LOVE';
+      speak('Anda membentuk simbol cinta');
+    }
+    // LIKE
+    else if(ibu.y < telunjuk.y && ibu.y < tengah.y){
+      statusEl.textContent='Terdeteksi: JEMPOL';
+      speak('Anda memberi jempol');
+    }
+    // PEACE
+    else if(telunjuk.y < tengah.y && jarak(telunjuk,tengah)>0.05){
+      statusEl.textContent='Terdeteksi: PEACE';
+      speak('Anda membuat tanda damai');
+    }
+    // KEPALAN
+    else if(jarak(telunjuk,ibu)<0.1 && jarak(tengah,ibu)<0.1){
+      statusEl.textContent='Terdeteksi: KEPALAN';
+      speak('Anda mengepal tangan');
+    }
+    // TANGAN TERBUKA
+    else{
+      statusEl.textContent='Terdeteksi: Tangan terbuka';
+      speak('Tangan terbuka');
+    }
+  });
+});
+
+btn.onclick=()=>{
+  speak('Kamera berhasil diaktifkan');
+  const cam=new Camera(video,{onFrame:async()=>{await hands.send({image:video})},width:640,height:480});
+  cam.start();
+  statusEl.textContent='Status: kamera aktif';
+};
+</script>
+</body>
+</html>
